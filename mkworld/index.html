@@ -173,6 +173,8 @@ main{max-width:760px;margin:0 auto;padding:14px 12px}
   .row .n{font:900 15px/1 Nunito,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
   .row .n.up{color:#16a34a}.row .n.dn{color:#dc2626}
   .row .tr{grid-column:1/-1;height:3px;margin-top:2px}
+  .row.sb span:first-child{padding-left:10px;font-weight:700;color:var(--mute)}
+  .st.sb>span:first-child{padding-left:12px;color:var(--mute)}
   </style>
   <div id="pm"><div class="strip" id="strip"></div><div class="wcard" id="wcard"></div><div class="two"><div class="vl" id="vl"></div><div class="tbl" id="tbl"></div></div><main id="charts"></main></div>
 
@@ -319,7 +321,10 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)}
 
 /* ---------- Crea tu combinación ---------- */
 const HOV=matchMedia('(hover:hover) and (pointer:fine)').matches;
-const LB=['Vel. carretera','Vel. irregular','Vel. agua','Aceleración','Peso','Man. carretera','Man. irregular','Man. agua','Mini-turbo','Monedas','Invencibilidad','Planeo','Tracción'];
+/* Filas en el mismo orden y escala que mkworldbuilder.com ("En el juego" = nivel × 0,2). Las medias se redondean igual que en la web. */
+const R15=[['Velocidad','S'],['Carretera',0,1],['Irregular',1,1],['Agua',2,1],['Aceleración',3],['Peso',4],['Curva de monedas',9],['Mini-turbo',8],['Invencibilidad',10],['Planeo',11],['Manejo','H'],['Carretera',5,1],['Irregular',6,1],['Agua',7,1],['Tracción',12]];
+const lv=(S,k)=>k==='S'?Math.round((S[0]+S[1]+S[2])/3):k==='H'?Math.round((S[5]+S[6]+S[7])/3):S[k];
+const ig=x=>(Math.round(x*2)/10).toFixed(1).replace('-0.0','0.0');
 function rPM(){
   $('#strip').innerHTML=WO.flatMap(w=>CH.filter(c=>c.w===w)).map(c=>`<button class="pk2${cur.c===c.id?' sel':''}" data-c="${c.id}" aria-label="${c.n}">${avC(c).replace('class="av','class="av g')}</button>`).join('');
   $('#vl').innerHTML=VO.flatMap(t=>VE.filter(v=>v.t===t)).map(v=>`<button class="pk2${cur.v===v.id?' sel':''}" data-v="${v.id}" aria-label="${v.n}">${avV(v).replace('class="av','class="av g')}</button>`).join('');
@@ -336,10 +341,11 @@ const isSaved=()=>ls.get('mkw.saved',[]).some(b=>b.c===cur.c&&b.v===cur.v);
 /* Base = vehículo con un piloto neutro (10 en todo). El personaje lo sube (verde) o lo baja (rojo). */
 function table(){
   const c=C(hovC||cur.c),v=V(hovV||cur.v),el=$('#tbl');
-  if(!c&&!v){el.innerHTML=`<div class="tt"><b>—</b></div>`+LB.map(l=>`<div class="row"><span>${l}</span><span class="n">–</span></div>`).join('');return}
-  const base=LB.map((_,i)=>10+(v?v.s[i]:0)),val=LB.map((_,i)=>(c?c.s[i]:10)+(v?v.s[i]:0));
+  if(!c&&!v){el.innerHTML=`<div class="tt"><b>—</b></div>`+R15.map(([l,,sub])=>`<div class="row${sub?' sb':''}"><span>${l}</span><span class="n">–</span></div>`).join('');return}
+  /* Solo personaje o solo vehículo: sus valores tal cual (como en la web). Con los dos: la suma; verde si el vehículo sube ese valor del personaje, rojo si lo baja. */
+  const S=c&&v?tot(c,v):(c||v).s;
   el.innerHTML=`<div class="tt">${c?sm(avC(c)):''}${v?sm(avV(v)):''}<b>${[c&&c.n,v&&v.n].filter(Boolean).join(' + ')}</b>${cur.c&&cur.v?`<button class="star${isSaved()?' done':''}" id="star" aria-label="Guardar"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button>`:''}</div>`+
-  LB.map((l,i)=>{const d=c?val[i]-base[i]:0;return `<div class="row"><span>${l}</span><span class="n ${d>0?'up':d<0?'dn':''}">${val[i]}</span><div class="tr"><i style="width:${Math.max(0,val[i])*5}%;--c:${col(val[i])}"></i></div></div>`}).join('');
+  R15.map(([l,k,sub])=>{const x=lv(S,k),d=c&&v?x-lv(c.s,k):(!c?x:0);return `<div class="row${sub?' sb':''}"><span>${l}</span><span class="n ${d>0?'up':d<0?'dn':''}">${ig(x)}</span><div class="tr"><i style="width:${Math.max(0,x)*5}%;--c:${col(x)}"></i></div></div>`}).join('');
   const st=$('#star');if(st)st.onclick=()=>{let a=ls.get('mkw.saved',[]);const i=a.findIndex(b=>b.c===cur.c&&b.v===cur.v);if(i>=0)a.splice(i,1);else a.unshift({c:cur.c,v:cur.v});ls.set('mkw.saved',a);st.classList.toggle('done',i<0)};
 }
 function charts(){
@@ -384,11 +390,10 @@ function rPK(){
   if(!cmp){const a=cur.c&&cur.v?{c:cur.c,v:cur.v}:sv[0]||{c:'mario',v:'standard-kart'};const b=sv.find(x=>x.c!==a.c||x.v!==a.v)||{c:'bowser',v:'standard-kart'};cmp=[a,b]}
   const opt=(arr,sel)=>arr.map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${x.n}</option>`).join('');
   const [A,B]=cmp.map(b=>tot(C(b.c),V(b.v)));
-  const rows=ROWS.flatMap(([l,ix])=>ix.map((k,j)=>[ix.length>1?`${l} ${SUB[j].toLowerCase()}`:l,k]));
   $('#pk').innerHTML=`<div class="card">${cmp.map((b,i)=>`<div class="slot" style="--c:var(--${'AB'[i]})"><i></i><select data-s="${i}c">${opt(CH,b.c)}</select><select data-s="${i}v">${opt(VE,b.v)}</select></div>`).join('')}
    ${sv.length?`<div class="slot"><span></span><select data-q="0"><option value="">★ → A</option>${sv.map((b,i)=>`<option value="${i}">${C(b.c).n} · ${V(b.v).n}</option>`).join('')}</select><select data-q="1"><option value="">★ → B</option>${sv.map((b,i)=>`<option value="${i}">${C(b.c).n} · ${V(b.v).n}</option>`).join('')}</select></div>`:''}</div>
   <div class="card">${radar([[A,'#e60012'],[B,'#1d6ff2']])}</div>
-  <div class="card"><h2>Estadísticas</h2>${rows.map(([l,k])=>{const d=A[k]-B[k];return `<div class="st" style="grid-template-columns:8.4em 1fr 2.2em"><span>${l}</span><div><div class="tr" style="height:9px;margin-bottom:3px"><i style="width:${A[k]*5}%;--c:var(--A)"></i></div><div class="tr" style="height:9px"><i style="width:${B[k]*5}%;--c:var(--B)"></i></div></div><span class="df ${d>0?'up':d<0?'dn':''}">${d>0?'+'+d:d||'='}</span></div>`}).join('')}</div>
+  <div class="card"><h2>Estadísticas</h2>${R15.map(([l,k,sub])=>{const a=lv(A,k),b=lv(B,k),d=a-b;return `<div class="st${sub?' sb':''}" style="grid-template-columns:7.6em 1fr 2.4em 2.4em 2.6em"><span>${l}</span><div><div class="tr" style="height:9px;margin-bottom:3px"><i style="width:${Math.max(0,a)*5}%;--c:var(--A)"></i></div><div class="tr" style="height:9px"><i style="width:${Math.max(0,b)*5}%;--c:var(--B)"></i></div></div><span class="df" style="color:var(--A)">${ig(a)}</span><span class="df" style="color:var(--B)">${ig(b)}</span><span class="df ${d>0?'up':d<0?'dn':''}">${d?(d>0?'+':'')+ig(d):'='}</span></div>`}).join('')}</div>
   <div class="card"><h2>Velocidad relativa</h2>${line([{d:wavg(A),c:'#e60012'},{d:wavg(B),c:'#1d6ff2'}],100,112,RT,v=>v)}${lg([['A','#e60012'],['B','#1d6ff2']])}</div>
   <div class="card"><h2>Escalado de monedas</h2>${line([{d:N21.map(n=>boost(A[9],n)),c:'#e60012'},{d:N21.map(n=>boost(B[9],n)),c:'#1d6ff2',da:'6 4'}],0,5,[0,1,2,3,4,5],v=>v+'%')}${lg([['A','#e60012'],['B','#1d6ff2',1]])}</div>`;
 }
